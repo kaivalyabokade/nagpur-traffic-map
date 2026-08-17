@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>NAGPUR ITMS — Traffic Map</title>
+<meta name="description" content="Live Traffic Map — Nagpur Intelligent Traffic Management System"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+<link rel="stylesheet" href="TrafficMapModule.css"/>
+<style>
+/* ════════════════════════════════════════
+   TOKENS
+════════════════════════════════════════ */
+:root {
+  --bg:      #0d1520;
+  --panel:   #111e30;
+  --card:    #162237;
+  --card-h:  #1c2d44;
+  --border:  rgba(255,255,255,0.07);
+  --border-a:rgba(59,130,246,0.3);
+  --t1:      #e2eaf4;
+  --t2:      #8ea6c4;
+  --t3:      #546880;
+  --accent:  #3b82f6;
+  --accent-d:rgba(59,130,246,0.12);
+  --hi:      #ef4444;
+  --hi-bg:   rgba(239,68,68,0.12);
+  --med:     #f59e0b;
+  --med-bg:  rgba(245,158,11,0.12);
+  --lo:      #22c55e;
+  --lo-bg:   rgba(34,197,94,0.12);
+  --lw: 268px; --rw: 300px; --hh: 52px; --fh: 40px;
+  --r: 10px; --rs: 6px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);
+  color:var(--t1);overflow:hidden;-webkit-font-smoothing:antialiased;user-select:none}
+button{font-family:inherit;cursor:pointer}
+input{font-family:inherit}
+
+/* ════ APP SHELL ════ */
+#app{display:grid;grid-template-rows:var(--hh) 1fr var(--fh);height:100vh}
+.main{display:grid;grid-template-columns:var(--lw) 1fr var(--rw);overflow:hidden}
+
+/* ════ HEADER ════ */
+.hdr{background:var(--panel);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 16px;gap:14px;z-index:200}
+.hdr-brand{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.hdr-logo{width:34px;height:34px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);
+  border-radius:8px;display:flex;align-items:center;justify-content:center;
+  font-size:18px;flex-shrink:0;box-shadow:0 0 14px rgba(59,130,246,0.35)}
+.hdr-title strong{font-size:13px;font-weight:800;letter-spacing:-.03em;display:block;line-height:1.2}
+.hdr-title span{font-size:9px;color:var(--t3);letter-spacing:.08em;text-transform:uppercase}
+.hdr-tabs{flex:1;display:flex;justify-content:center;gap:3px}
+.htab{padding:4px 13px;border-radius:18px;font-size:11.5px;font-weight:500;
+  color:var(--t3);cursor:pointer;transition:all .2s;border:1px solid transparent}
+.htab:hover{color:var(--t2);background:var(--card)}
+.htab.act{color:var(--accent);background:var(--accent-d);border-color:var(--border-a)}
+.hdr-right{display:flex;align-items:center;gap:9px;flex-shrink:0}
+.live-pill{display:flex;align-items:center;gap:5px;background:rgba(34,197,94,.1);
+  border:1px solid rgba(34,197,94,.3);border-radius:18px;padding:3px 9px;
+  font-size:10px;font-weight:700;color:var(--lo);letter-spacing:.07em}
+.live-dot{width:6px;height:6px;background:var(--lo);border-radius:50%;animation:blink 1.8s infinite}
+@keyframes blink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
+.hdr-clock{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--t3)}
+.icon-btn{width:30px;height:30px;background:var(--card);border:1px solid var(--border);
+  border-radius:var(--rs);display:flex;align-items:center;justify-content:center;
+  font-size:13px;cursor:pointer;transition:all .2s}
+.icon-btn:hover{background:var(--card-h);border-color:var(--border-a)}
+
+/* ════ LEFT PANEL ════ */
+.lpanel{background:var(--panel);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden}
+.lpanel::-webkit-scrollbar{width:3px}
+.lpanel::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.sec{padding:13px 15px;border-bottom:1px solid var(--border)}
+.sec-t{font-size:9.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--t3);margin-bottom:10px}
+
+/* Search */
+.srch{position:relative}
+.srch-in{width:100%;background:var(--card);border:1px solid var(--border);
+  border-radius:var(--rs);padding:7px 10px 7px 30px;font-size:12px;
+  color:var(--t1);outline:none;transition:border-color .2s}
+.srch-in::placeholder{color:var(--t3)}
+.srch-in:focus{border-color:var(--accent);background:var(--card-h)}
+.srch-ico{position:absolute;left:9px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--t3);pointer-events:none}
+.srch-sugg{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--card);
+  border:1px solid var(--border-a);border-radius:var(--rs);overflow:hidden;
+  z-index:900;display:none;max-height:180px;overflow-y:auto}
+.srch-sugg.open{display:block}
+.sugg-row{padding:7px 11px;font-size:11.5px;cursor:pointer;color:var(--t2);transition:background .15s;display:flex;align-items:center;gap:6px}
+.sugg-row:hover{background:var(--card-h);color:var(--t1)}
+
+/* View selector */
+.view-btns{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.vbtn{padding:7px 6px;background:var(--card);border:1px solid var(--border);
+  border-radius:var(--rs);font-size:11px;font-weight:600;color:var(--t3);
+  cursor:pointer;transition:all .2s;text-align:center;display:flex;align-items:center;justify-content:center;gap:5px}
+.vbtn:hover{color:var(--t2);border-color:rgba(255,255,255,.12)}
+.vbtn.act{color:var(--accent);background:var(--accent-d);border-color:var(--border-a)}
+
+/* Toggles */
+.ltog{display:flex;align-items:center;justify-content:space-between;padding:7px 0;cursor:pointer}
+.ltog+.ltog{border-top:1px solid var(--border)}
+.ltog-lbl{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--t2)}
+.ltog-dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.sw{width:30px;height:17px;background:rgba(255,255,255,.06);border-radius:9px;position:relative;cursor:pointer;transition:background .25s;border:1px solid var(--border)}
+.sw.on{background:var(--accent);border-color:var(--accent)}
+.sw::after{content:'';position:absolute;width:11px;height:11px;background:white;border-radius:50%;top:2px;left:2px;transition:transform .25s}
+.sw.on::after{transform:translateX(13px)}
+
+/* Traffic status cards */
+.tfc-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.tfc-card{background:var(--card);border:1px solid var(--border);border-radius:var(--rs);
+  padding:8px;text-align:center;position:relative;overflow:hidden}
+.tfc-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.tfc-card.hi::before{background:var(--hi)}
+.tfc-card.med::before{background:var(--med)}
+.tfc-card.lo::before{background:var(--lo)}
+.tfc-num{font-size:20px;font-weight:800;line-height:1;margin-bottom:2px;font-variant-numeric:tabular-nums}
+.tfc-lbl{font-size:9px;color:var(--t3);letter-spacing:.04em;text-transform:uppercase}
+
+/* Stats */
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.scard{background:var(--card);border:1px solid var(--border);border-radius:var(--rs);padding:10px}
+.scard-v{font-size:18px;font-weight:800;line-height:1;margin-bottom:3px;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.scard-l{font-size:9px;color:var(--t3);letter-spacing:.05em;text-transform:uppercase}
+
+/* Deploy bar */
+.dbar{margin-bottom:8px}
+.dbar-h{display:flex;justify-content:space-between;font-size:10.5px;color:var(--t2);margin-bottom:4px}
+.dbar-t{height:5px;background:rgba(255,255,255,.05);border-radius:3px;overflow:hidden}
+.dbar-f{height:100%;border-radius:3px;transition:width .6s ease}
+
+/* Formula */
+.fml{background:var(--card);border:1px solid var(--border);border-radius:var(--rs);padding:10px 12px}
+.fml-code{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--accent);line-height:1.9}
+.fml-desc{font-size:9.5px;color:var(--t3);margin-top:5px;line-height:1.6}
+
+/* ════ MAP ════ */
+.map-wrap{position:relative;overflow:hidden}
+#map{width:100%;height:100%}
+
+/* Alert banner */
+.map-banner{position:absolute;top:12px;left:50%;transform:translateX(-50%);
+  z-index:600;background:rgba(220,38,38,.95);
+  border:1px solid rgba(255,80,70,.5);border-radius:22px;
+  padding:6px 18px;font-size:12px;font-weight:700;color:#fff;
+  display:none;align-items:center;gap:8px;
+  animation:bslide .35s ease;backdrop-filter:blur(10px);white-space:nowrap}
+.map-banner.show{display:flex}
+@keyframes bslide{from{opacity:0;transform:translateX(-50%) translateY(-12px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+
+/* Traffic legend (Google Maps style) */
+.legend{position:absolute;bottom:30px;left:12px;z-index:500;
+  background:rgba(255,255,255,0.97);border:1px solid rgba(0,0,0,0.12);
+  border-radius:var(--r);padding:12px 14px;
+  box-shadow:0 2px 12px rgba(0,0,0,0.15);min-width:160px}
+.leg-t{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:#666;margin-bottom:9px}
+.leg-row{display:flex;align-items:center;gap:9px;font-size:12px;color:#333;margin-bottom:6px;font-weight:500}
+.leg-row:last-child{margin-bottom:0}
+.leg-line{height:5px;border-radius:3px;flex-shrink:0;position:relative}
+.leg-line::before{content:'';position:absolute;inset:-2px;border-radius:4px;background:rgba(255,255,255,.6);z-index:-1}
+
+/* Map info box */
+.map-info{position:absolute;top:12px;right:12px;z-index:500;
+  background:rgba(255,255,255,0.96);border:1px solid rgba(0,0,0,.1);
+  border-radius:var(--r);padding:10px 14px;
+  box-shadow:0 2px 12px rgba(0,0,0,.12);min-width:160px}
+.map-info-row{display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;color:#444;padding:2px 0;gap:10px}
+.map-info-row strong{font-weight:700;color:#1a1a1a;font-family:'JetBrains Mono',monospace;font-size:11px}
+
+/* ════ RIGHT PANEL ════ */
+.rpanel{background:var(--panel);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden}
+.rtabs{display:flex;border-bottom:1px solid var(--border)}
+.rtab{flex:1;padding:9px;font-size:11px;font-weight:600;text-align:center;
+  color:var(--t3);cursor:pointer;transition:all .2s;border-bottom:2px solid transparent}
+.rtab:hover{color:var(--t2)}
+.rtab.act{color:var(--accent);border-bottom-color:var(--accent)}
+.rpc{flex:1;overflow-y:auto;overflow-x:hidden}
+.rpc::-webkit-scrollbar{width:3px}
+.rpc::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.rpane{display:none}
+.rpane.act{display:block}
+
+/* Leaderboard */
+.ri{display:flex;align-items:center;gap:9px;padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .15s}
+.ri:hover{background:var(--card)}
+.ri.sel{background:var(--accent-d);border-left:2px solid var(--accent)}
+.ri-rank{font-size:11px;font-weight:800;color:var(--t3);width:15px;text-align:center;flex-shrink:0}
+.ri-rank.top{color:var(--hi)}
+.ri-badge{width:37px;height:37px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0;letter-spacing:-.03em}
+.ri-badge.hi{background:var(--hi-bg);color:var(--hi)}
+.ri-badge.med{background:var(--med-bg);color:var(--med)}
+.ri-badge.lo{background:var(--lo-bg);color:var(--lo)}
+.ri-info{flex:1;min-width:0}
+.ri-name{font-size:11.5px;font-weight:600;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ri-meta{font-size:9.5px;color:var(--t3);margin-top:2px;display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.tag{display:inline-flex;align-items:center;gap:2px;border-radius:4px;font-size:8.5px;font-weight:700;padding:1px 5px;border:1px solid currentColor;opacity:.85}
+.tag.us{color:var(--med)}
+.tag.un{color:var(--hi)}
+.ri-sig{font-size:13px;flex-shrink:0}
+
+/* Deployment */
+.dp-sec{padding:12px 14px;border-bottom:1px solid var(--border)}
+.dp-cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.dp-box{background:var(--card);border:1px solid var(--border);border-radius:var(--rs);padding:9px 10px;text-align:center}
+.dp-box-l{font-size:9px;letter-spacing:.05em;text-transform:uppercase;color:var(--t3);margin-bottom:3px}
+.dp-box-v{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.dp-box-v.cur{color:var(--med)}
+.dp-box-v.opt{color:var(--lo)}
+.dp-row{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-bottom:1px solid var(--border);font-size:11px}
+.dp-row-name{color:var(--t1);font-weight:500;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dp-row-right{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.dp-score{font-size:11px;font-weight:700}
+.need-tag{background:var(--med-bg);color:var(--med);border:1px solid rgba(245,158,11,.3);border-radius:4px;font-size:8.5px;font-weight:700;padding:1px 5px}
+
+/* Incidents */
+.inc-item{padding:9px 13px;border-bottom:1px solid var(--border);display:flex;gap:9px}
+.inc-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-top:5px}
+.inc-dot.hi{background:var(--hi);box-shadow:0 0 6px rgba(239,68,68,.5)}
+.inc-dot.med{background:var(--med)}
+.inc-dot.lo{background:var(--lo)}
+.inc-info{flex:1}
+.inc-type{font-size:11.5px;font-weight:600;color:var(--t1)}
+.inc-loc{font-size:9.5px;color:var(--t3);margin-top:2px}
+.inc-desc{font-size:9.5px;color:var(--t3);margin-top:2px;line-height:1.4}
+.inc-time{font-size:9.5px;color:var(--t3);font-family:'JetBrains Mono',monospace;flex-shrink:0}
+
+/* Action buttons */
+.act-sec{padding:11px 13px;border-top:1px solid var(--border)}
+.btn-sim{width:100%;padding:9px;margin-bottom:5px;background:var(--hi-bg);border:1px solid rgba(239,68,68,.35);border-radius:var(--rs);color:var(--hi);font-size:12px;font-weight:700;transition:all .2s}
+.btn-sim:hover{background:rgba(239,68,68,.2);border-color:var(--hi);transform:translateY(-1px)}
+.btn-sim:active{transform:none}
+.btn-sim.busy{opacity:.6;cursor:not-allowed;transform:none}
+.btn-opt{width:100%;padding:9px;background:var(--accent-d);border:1px solid var(--border-a);border-radius:var(--rs);color:var(--accent);font-size:12px;font-weight:700;transition:all .2s}
+.btn-opt:hover{background:rgba(59,130,246,.2);transform:translateY(-1px)}
+
+/* ════ FOOTER ════ */
+.ftr{background:var(--panel);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 14px;font-size:10.5px;color:var(--t3);overflow:hidden}
+.fstat{display:flex;align-items:center;gap:4px;padding:0 10px;white-space:nowrap}
+.fstat strong{color:var(--t2);font-weight:500;font-family:'JetBrains Mono',monospace;font-size:10.5px}
+.fdiv{width:1px;height:16px;background:var(--border);flex-shrink:0}
+.fsys{margin-left:auto;display:flex;align-items:center;gap:5px;color:var(--lo);font-size:10.5px;font-weight:600}
+
+/* ════ MODAL ════ */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:2000;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .3s;backdrop-filter:blur(6px)}
+.overlay.show{opacity:1;pointer-events:all}
+.modal{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:24px;width:460px;max-width:92vw;transform:scale(.95) translateY(10px);transition:transform .3s}
+.overlay.show .modal{transform:scale(1) translateY(0)}
+.modal-hd{display:flex;align-items:center;gap:13px;margin-bottom:16px}
+.modal-ico{width:44px;height:44px;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.35);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;animation:shake .5s ease}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+.modal-ttl{font-size:17px;font-weight:800;color:var(--hi)}
+.modal-sub{font-size:11.5px;color:var(--t3);margin-top:2px}
+.modal-body p{font-size:12.5px;color:var(--t2);margin-bottom:12px;line-height:1.55}
+.modal-list{background:var(--panel);border:1px solid var(--border);border-radius:var(--rs);overflow:hidden;margin-bottom:16px}
+.rrow{display:flex;align-items:center;justify-content:space-between;padding:9px 13px;font-size:11px;border-bottom:1px solid var(--border)}
+.rrow:last-child{border:none}
+.rrow-from{color:var(--t3)}
+.rrow-arrow{color:var(--accent);font-weight:700}
+.rrow-to{color:var(--t1);font-weight:600}
+.rrow-cnt{background:var(--accent-d);color:var(--accent);border:1px solid rgba(59,130,246,.25);border-radius:4px;font-size:9px;font-weight:700;padding:2px 6px}
+.modal-ft{display:flex;gap:8px}
+.btn-ok{flex:1;padding:11px;background:var(--lo-bg);border:1px solid rgba(34,197,94,.3);border-radius:var(--rs);color:var(--lo);font-size:13px;font-weight:700;transition:all .2s}
+.btn-ok:hover{background:rgba(34,197,94,.2)}
+.btn-cancel{flex:1;padding:11px;background:var(--card-h);border:1px solid var(--border);border-radius:var(--rs);color:var(--t2);font-size:13px;font-weight:500;transition:all .2s}
+.btn-cancel:hover{color:var(--t1)}
+
+/* ════ TOAST ════ */
+.toast{position:fixed;bottom:52px;right:16px;z-index:3000;background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:10px 14px;font-size:12px;color:var(--t1);box-shadow:0 8px 24px rgba(0,0,0,.5);display:flex;align-items:center;gap:9px;opacity:0;transform:translateX(14px);transition:all .3s;max-width:280px;line-height:1.4}
+.toast.show{opacity:1;transform:translateX(0)}
+
+/* ════ LEAFLET ════ */
+.leaflet-popup-content-wrapper{background:rgba(255,255,255,.98)!important;border:1px solid rgba(0,0,0,.1)!important;border-radius:12px!important;box-shadow:0 4px 20px rgba(0,0,0,.18)!important}
+.leaflet-popup-tip{background:rgba(255,255,255,.98)!important}
+.leaflet-popup-content{margin:0!important}
+.leaflet-control-zoom{border:1px solid rgba(0,0,0,.15)!important;border-radius:8px!important;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.15)!important}
+.leaflet-control-zoom a{background:white!important;color:#444!important;border-color:rgba(0,0,0,.1)!important;transition:background .2s!important}
+.leaflet-control-zoom a:hover{background:#f5f5f5!important;color:#222!important}
+.leaflet-attribution-flag{display:none!important}
+
+/* Light-map popup styles */
+.tm-popup{font-family:'Inter',sans-serif;padding:14px;min-width:210px;color:#1a1a1a}
+.tm-popup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
+.tm-popup-name{font-size:13px;font-weight:700;color:#1a1a1a;line-height:1.25}
+.tm-popup-area{font-size:10px;color:#888;margin-top:2px}
+.tm-popup-score{padding:3px 8px;border-radius:6px;font-size:12px;font-weight:800;flex-shrink:0;border:1px solid currentColor}
+.tm-popup-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:9px}
+.tm-popup-cell{background:rgba(0,0,0,0.04);border-radius:6px;padding:7px 9px}
+.tm-popup-cell span{display:block;font-size:9px;color:#888;letter-spacing:.05em;text-transform:uppercase;margin-bottom:2px}
+.tm-popup-cell strong{font-size:13px;font-weight:700;color:#1a1a1a}
+.tm-popup-signal{border-radius:6px;padding:5px 9px;font-size:10px;font-weight:500;margin-bottom:6px;border:1px solid currentColor}
+.tm-popup-alert{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);border-radius:6px;padding:5px 9px;font-size:10px;color:#b45309;font-weight:500}
+
+@media(max-width:900px){.main{grid-template-columns:1fr}.lpanel,.rpanel{display:none}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- ══════ HEADER ══════ -->
+<header class="hdr">
+  <div class="hdr-brand">
+    <div class="hdr-logo">🚦</div>
+    <div class="hdr-title">
+      <strong>NAGPUR ITMS</strong>
+      <span>Intelligent Traffic Management System</span>
+    </div>
+  </div>
+  <nav class="hdr-tabs">
+    <div class="htab act" onclick="htab(this,'map')">🗺 Live Map</div>
+    <div class="htab" onclick="htab(this,'deploy')">👮 Deployment</div>
+    <div class="htab" onclick="htab(this,'alert')">🚨 Incidents</div>
+  </nav>
+  <div class="hdr-right">
+    <div class="live-pill"><div class="live-dot"></div>LIVE</div>
+    <div class="hdr-clock" id="clk">--:--:--</div>
+    <div class="icon-btn" title="Fullscreen" onclick="toggleFS()">⛶</div>
+    <div class="icon-btn" title="Export Report" onclick="showToast('📋','Report exported.')">📋</div>
+  </div>
+</header>
+
+<!-- ══════ MAIN ══════ -->
+<div class="main">
+
+<!-- ── LEFT PANEL ── -->
+<aside class="lpanel">
+
+  <!-- Search -->
+  <div class="sec">
+    <div class="sec-t">🔍 Search Location</div>
+    <div class="srch">
+      <span class="srch-ico">🔍</span>
+      <input class="srch-in" id="srch" placeholder="Search Nagpur landmarks…" autocomplete="off"/>
+      <div class="srch-sugg" id="sugg"></div>
+    </div>
+  </div>
+
+  <!-- Map style / view -->
+  <div class="sec">
+    <div class="sec-t">🗺 Map View</div>
+    <div class="view-btns">
+      <div class="vbtn act" id="vbtn-std" onclick="setMapStyle('standard',this)">🗺 Standard</div>
+      <div class="vbtn" id="vbtn-sat" onclick="setMapStyle('satellite',this)">🛰 Satellite</div>
+    </div>
+  </div>
+
+  <!-- Traffic condition quick view -->
+  <div class="sec">
+    <div class="sec-t">🚗 Traffic Conditions</div>
+    <div class="tfc-grid">
+      <div class="tfc-card hi">
+        <div class="tfc-num" id="t-hi" style="color:var(--hi)">6</div>
+        <div class="tfc-lbl">Heavy</div>
+      </div>
+      <div class="tfc-card med">
+        <div class="tfc-num" id="t-med" style="color:var(--med)">7</div>
+        <div class="tfc-lbl">Moderate</div>
+      </div>
+      <div class="tfc-card lo">
+        <div class="tfc-num" id="t-lo" style="color:var(--lo)">7</div>
+        <div class="tfc-lbl">Clear</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layers -->
+  <div class="sec">
+    <div class="sec-t">🗂 Show on Map</div>
+    <div class="ltog" onclick="toggleLayer('routes')">
+      <div class="ltog-lbl"><div class="ltog-dot" style="background:linear-gradient(90deg,#22c55e,#f59e0b,#ef4444)"></div>Traffic Flow Lines</div>
+      <div class="sw on" id="sw-routes"></div>
+    </div>
+    <div class="ltog" onclick="toggleLayer('heatmap')">
+      <div class="ltog-lbl"><div class="ltog-dot" style="background:rgba(239,68,68,0.5);border:1px dashed rgba(239,68,68,0.8)"></div>Busy Area Overlay</div>
+      <div class="sw on" id="sw-heatmap"></div>
+    </div>
+    <div class="ltog" onclick="toggleLayer('signals')">
+      <div class="ltog-lbl"><div class="ltog-dot" style="background:#f59e0b"></div>Junction Markers</div>
+      <div class="sw on" id="sw-signals"></div>
+    </div>
+    <div class="ltog" onclick="toggleLayer('zones')">
+      <div class="ltog-lbl"><div class="ltog-dot" style="background:rgba(239,68,68,0.4);border:1px dashed var(--hi)"></div>Busy Zone Borders</div>
+      <div class="sw on" id="sw-zones"></div>
+    </div>
+  </div>
+
+  <!-- City stats -->
+  <div class="sec">
+    <div class="sec-t">📊 City Overview</div>
+    <div class="sgrid">
+      <div class="scard"><div class="scard-v" id="s-officers" style="color:var(--accent)">28/42</div><div class="scard-l">Officers Deployed</div></div>
+      <div class="scard"><div class="scard-v" id="s-vehicles">24.2K</div><div class="scard-l">Vehicles Live</div></div>
+      <div class="scard"><div class="scard-v" id="s-speed" style="color:var(--lo)">22</div><div class="scard-l">Avg Speed km/h</div></div>
+      <div class="scard"><div class="scard-v" id="s-inc" style="color:var(--hi)">3</div><div class="scard-l">Active Incidents</div></div>
+    </div>
+  </div>
+
+  <!-- Deploy bars -->
+  <div class="sec">
+    <div class="sec-t">👮 Officer Deployment</div>
+    <div class="dbar">
+      <div class="dbar-h"><span>Deployed Officers</span><span id="dp-pct">67%</span></div>
+      <div class="dbar-t"><div class="dbar-f" id="dp-bar" style="width:67%;background:linear-gradient(90deg,var(--accent),#1d4ed8)"></div></div>
+    </div>
+    <div class="dbar">
+      <div class="dbar-h"><span style="color:var(--med)">⚠ Understaffed Zones</span><span style="color:var(--med)">5 zones</span></div>
+      <div class="dbar-t"><div class="dbar-f" style="width:25%;background:linear-gradient(90deg,var(--med),var(--hi))"></div></div>
+    </div>
+  </div>
+
+  <!-- Risk formula -->
+  <div class="sec" style="border-bottom:none">
+    <div class="sec-t">🧮 Risk Score Algorithm</div>
+    <div class="fml">
+      <div class="fml-code">R = 0.35×I + 0.25×D<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+ 0.20×S + 0.20×V</div>
+      <div class="fml-desc">I = Incident index (30 days)<br>D = Traffic density (0–1)<br>S = Signal health penalty<br>V = Vehicle count weight</div>
+    </div>
+  </div>
+
+</aside>
+
+<!-- ── MAP ── -->
+<div class="map-wrap">
+  <div id="map"></div>
+
+  <div class="map-banner" id="mbanner">
+    🚨 INCIDENT — Sitabuldi Chowk &nbsp;|&nbsp; Officer redeployment recommended
+  </div>
+
+  <!-- Info box (Google Maps style - light) -->
+  <div class="map-info">
+    <div class="map-info-row">🚗 Total Vehicles<strong id="mi-veh">24,240</strong></div>
+    <div class="map-info-row">⚡ Avg Speed<strong id="mi-spd">22 km/h</strong></div>
+    <div class="map-info-row">🕐 Updated<strong id="mi-upd">--:--</strong></div>
+  </div>
+
+  <!-- Legend (light theme like Google Maps) -->
+  <div class="legend">
+    <div class="leg-t">Traffic Conditions</div>
+    <div class="leg-row">
+      <div class="leg-line" style="width:28px;background:#22c55e;border-radius:3px;height:5px"></div>
+      Free Flow
+    </div>
+    <div class="leg-row">
+      <div class="leg-line" style="width:28px;background:#eab308;border-radius:3px;height:5px"></div>
+      Slow Traffic
+    </div>
+    <div class="leg-row">
+      <div class="leg-line" style="width:28px;background:#f97316;border-radius:3px;height:5px"></div>
+      Heavy Traffic
+    </div>
+    <div class="leg-row">
+      <div class="leg-line" style="width:28px;background:#dc2626;border-radius:3px;height:5px"></div>
+      Standstill
+    </div>
+    <div style="height:6px;border-top:1px solid rgba(0,0,0,0.08);margin-top:6px;padding-top:6px">
+      <div class="leg-row"><span style="font-size:12px">🔵</span>Junction Marker</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── RIGHT PANEL ── -->
+<aside class="rpanel">
+  <div class="rtabs">
+    <div class="rtab act" id="rt-ranking" onclick="switchRTab('ranking')">📋 Ranking</div>
+    <div class="rtab" id="rt-deployment" onclick="switchRTab('deployment')">👮 Deploy</div>
+    <div class="rtab" id="rt-incidents" onclick="switchRTab('incidents')">🚨 Feed</div>
+  </div>
+  <div class="rpc">
+    <div class="rpane act" id="rp-ranking"><div id="leaderboard"></div></div>
+    <div class="rpane" id="rp-deployment">
+      <div class="dp-sec">
+        <div class="sec-t" style="margin-bottom:9px">Current vs Recommended</div>
+        <div class="dp-cmp">
+          <div class="dp-box"><div class="dp-box-l">Current</div><div class="dp-box-v cur" id="dp-cur">28</div><div style="font-size:9px;color:var(--t3)">officers</div></div>
+          <div class="dp-box"><div class="dp-box-l">Optimal</div><div class="dp-box-v opt" id="dp-opt">36</div><div style="font-size:9px;color:var(--t3)">officers</div></div>
+        </div>
+        <div style="font-size:9.5px;color:var(--t3);margin-bottom:6px">Junctions needing more officers:</div>
+      </div>
+      <div id="dp-detail"></div>
+    </div>
+    <div class="rpane" id="rp-incidents"><div id="incfeed"></div></div>
+  </div>
+  <div class="act-sec">
+    <button class="btn-sim" id="bsim" onclick="simulateIncident()">🚨 Simulate Major Incident</button>
+    <button class="btn-opt" onclick="optimizeClick()">⚡ Optimize Deployment</button>
+  </div>
+</aside>
+
+</div><!-- .main -->
+
+<!-- ══════ FOOTER ══════ -->
+<footer class="ftr">
+  <div class="fstat">👮 <strong id="f-off">28/42</strong> deployed</div>
+  <div class="fdiv"></div>
+  <div class="fstat">🚗 Vehicles: <strong id="f-veh">24,240</strong></div>
+  <div class="fdiv"></div>
+  <div class="fstat">⚡ Speed: <strong id="f-spd">22 km/h</strong></div>
+  <div class="fdiv"></div>
+  <div class="fstat">🔴 Heavy: <strong id="f-hi" style="color:var(--hi)">6</strong></div>
+  <div class="fdiv"></div>
+  <div class="fstat">🟡 Moderate: <strong id="f-med" style="color:var(--med)">7</strong></div>
+  <div class="fdiv"></div>
+  <div class="fstat">🟢 Clear: <strong id="f-lo" style="color:var(--lo)">7</strong></div>
+  <div class="fdiv"></div>
+  <div class="fstat">🕐 Updated: <strong id="f-upd">--:--</strong></div>
+  <div class="fsys">✅ All Systems Operational</div>
+</footer>
+
+</div><!-- #app -->
+
+<!-- ══════ MODAL ══════ -->
+<div class="overlay" id="modal">
+  <div class="modal">
+    <div class="modal-hd">
+      <div class="modal-ico">🚨</div>
+      <div>
+        <div class="modal-ttl">Major Incident Detected</div>
+        <div class="modal-sub">Sitabuldi Chowk — Priority: CRITICAL</div>
+      </div>
+    </div>
+    <div class="modal-body">
+      <p>A multi-vehicle accident has caused lane blockage. The system has computed the best officer redeployment plan from low-traffic zones. Confirm to execute.</p>
+      <div class="modal-list" id="m-list"></div>
+    </div>
+    <div class="modal-ft">
+      <button class="btn-ok" onclick="confirmRedeploy()">✅ Confirm Redeployment</button>
+      <button class="btn-cancel" onclick="closeModal()">🔧 Manual Override</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toastEl"><span id="t-ico">✅</span><span id="t-msg"></span></div>
+
+<!-- ══════ SCRIPTS ══════ -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script src="mockData.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════════════════
+   NAGPUR ITMS — Prototype v3.0 (Google Maps-style, non-techy view)
+═══════════════════════════════════════════════════════════════════ */
+
+/* ── FULL NAGPUR ROAD NETWORK ─────────────────────────────────────
+   w = 0.0–1.0  (traffic weight — maps to color)
+   c = [[lat,lng], ...]
+─────────────────────────────────────────────────────────────────── */
+const ROAD_NET = [
+  // === TIER 1: Major corridors — Red/Dark red ===
+  { w:0.95, c:[[21.1458,79.0882],[21.1380,79.0920],[21.1298,79.0918],[21.1220,79.0968],[21.1141,79.1018],[21.1050,79.1100],[21.0960,79.1185],[21.0860,79.1270],[21.0740,79.1362],[21.0640,79.1445]] },
+  { w:0.90, c:[[21.1499,79.0826],[21.1440,79.0740],[21.1370,79.0660],[21.1290,79.0558],[21.1210,79.0448],[21.1130,79.0328],[21.1050,79.0208],[21.0965,79.0095]] },
+  { w:0.85, c:[[21.1534,79.0998],[21.1625,79.1042],[21.1715,79.1098],[21.1808,79.1182],[21.1905,79.1262],[21.2025,79.1342],[21.2165,79.1422],[21.2265,79.1482]] },
+  { w:1.00, c:[[21.1540,79.0835],[21.1518,79.0872],[21.1496,79.0906],[21.1475,79.0938],[21.1456,79.0964],[21.1440,79.0980],[21.1426,79.0994]] },
+  { w:0.98, c:[[21.1534,79.0838],[21.1534,79.0878],[21.1534,79.0918],[21.1534,79.0958],[21.1534,79.0998]] },
+  { w:0.92, c:[[21.1415,79.0842],[21.1435,79.0870],[21.1458,79.0882],[21.1462,79.0903],[21.1465,79.0924],[21.1467,79.0944]] },
+  { w:0.94, c:[[21.1534,79.0838],[21.1508,79.0840],[21.1484,79.0836],[21.1458,79.0882],[21.1438,79.0818],[21.1420,79.0818]] },
+
+  // === TIER 2: Ring Road — Orange ===
+  { w:0.68, c:[[21.1698,79.0722],[21.1715,79.0820],[21.1732,79.0918],[21.1745,79.1020],[21.1732,79.1122],[21.1705,79.1205]] },
+  { w:0.65, c:[[21.1705,79.1205],[21.1625,79.1265],[21.1522,79.1298],[21.1405,79.1282],[21.1302,79.1255]] },
+  { w:0.62, c:[[21.1302,79.1255],[21.1198,79.1182],[21.1098,79.1082],[21.1018,79.0962],[21.0958,79.0842],[21.0945,79.0722]] },
+  { w:0.60, c:[[21.0945,79.0722],[21.1005,79.0598],[21.1082,79.0508],[21.1182,79.0448],[21.1302,79.0468],[21.1402,79.0508],[21.1502,79.0538],[21.1592,79.0578],[21.1660,79.0638],[21.1698,79.0722]] },
+
+  // === TIER 2: Major internal arteries — Orange/Yellow ===
+  { w:0.65, c:[[21.1556,79.0918],[21.1638,79.0858],[21.1718,79.0800],[21.1798,79.0748],[21.1878,79.0708],[21.1978,79.0678],[21.2098,79.0650]] },
+  { w:0.60, c:[[21.1346,79.0654],[21.1288,79.0560],[21.1238,79.0468],[21.1188,79.0368],[21.1128,79.0258],[21.1058,79.0148]] },
+  { w:0.62, c:[[21.0945,79.0722],[21.0918,79.0598],[21.0888,79.0488],[21.0858,79.0418],[21.0808,79.0378],[21.0738,79.0348]] },
+  { w:0.65, c:[[21.1534,79.0998],[21.1544,79.1102],[21.1558,79.1254],[21.1570,79.1404],[21.1582,79.1562],[21.1592,79.1722]] },
+  { w:0.78, c:[[21.1640,79.0848],[21.1600,79.0856],[21.1560,79.0864],[21.1520,79.0872],[21.1480,79.0828],[21.1440,79.0830],[21.1400,79.0832],[21.1360,79.0842],[21.1318,79.0854]] },
+  { w:0.68, c:[[21.1642,79.0782],[21.1602,79.0800],[21.1562,79.0818],[21.1522,79.0830],[21.1489,79.0836],[21.1455,79.0836],[21.1420,79.0838]] },
+  { w:0.62, c:[[21.1556,79.0918],[21.1582,79.0960],[21.1610,79.0998],[21.1642,79.1032]] },
+
+  // === TIER 3: Secondary roads — Yellow/Green ===
+  { w:0.55, c:[[21.1499,79.0826],[21.1468,79.0800],[21.1438,79.0776],[21.1408,79.0754],[21.1378,79.0734]] },
+  { w:0.52, c:[[21.1421,79.0818],[21.1390,79.0842],[21.1358,79.0854],[21.1326,79.0866],[21.1299,79.0876]] },
+  { w:0.60, c:[[21.1346,79.0654],[21.1370,79.0710],[21.1400,79.0760],[21.1428,79.0808],[21.1458,79.0882]] },
+  { w:0.65, c:[[21.1458,79.0882],[21.1440,79.0858],[21.1418,79.0834],[21.1398,79.0818],[21.1378,79.0806]] },
+  { w:0.44, c:[[21.1502,79.0522],[21.1470,79.0578],[21.1440,79.0630],[21.1408,79.0680]] },
+  { w:0.48, c:[[21.1502,79.0522],[21.1478,79.0456],[21.1456,79.0396],[21.1432,79.0336]] },
+  { w:0.58, c:[[21.1556,79.0918],[21.1580,79.0862],[21.1604,79.0808],[21.1628,79.0754],[21.1650,79.0718]] },
+  { w:0.42, c:[[21.1640,79.0782],[21.1662,79.0750],[21.1682,79.0718],[21.1702,79.0688]] },
+  { w:0.58, c:[[21.1141,79.1018],[21.1096,79.1080],[21.1054,79.1142],[21.1018,79.1202]] },
+  { w:0.52, c:[[21.1701,79.1082],[21.1752,79.1132],[21.1800,79.1180],[21.1856,79.1198]] },
+  { w:0.40, c:[[21.0945,79.0722],[21.0880,79.0658],[21.0820,79.0598],[21.0758,79.0538],[21.0698,79.0478]] },
+  { w:0.55, c:[[21.1499,79.0826],[21.1520,79.0872],[21.1556,79.0918],[21.1592,79.0958],[21.1622,79.0998]] },
+
+  // === TIER 4: Inner city dense mesh — mostly Red/Orange ===
+  { w:0.88, c:[[21.1580,79.0862],[21.1540,79.0862],[21.1500,79.0862],[21.1460,79.0862],[21.1420,79.0862],[21.1380,79.0864]] },
+  { w:0.82, c:[[21.1560,79.0900],[21.1520,79.0900],[21.1480,79.0900],[21.1440,79.0900],[21.1400,79.0900]] },
+  { w:0.87, c:[[21.1500,79.0782],[21.1500,79.0822],[21.1500,79.0862],[21.1500,79.0902],[21.1500,79.0942],[21.1500,79.0982]] },
+  { w:0.82, c:[[21.1460,79.0802],[21.1460,79.0842],[21.1460,79.0882],[21.1460,79.0922],[21.1460,79.0962]] },
+  { w:0.76, c:[[21.1420,79.0802],[21.1420,79.0842],[21.1420,79.0882],[21.1420,79.0922],[21.1420,79.0962]] },
+
+  // === TIER 5: Outer spurs — Green ===
+  { w:0.38, c:[[21.0640,79.1445],[21.0560,79.1505],[21.0480,79.1548]] },
+  { w:0.35, c:[[21.0965,79.0095],[21.0900,79.0050],[21.0820,79.0008]] },
+  { w:0.40, c:[[21.2265,79.1482],[21.2340,79.1535],[21.2400,79.1580]] },
+  { w:0.38, c:[[21.2098,79.0650],[21.2180,79.0628],[21.2260,79.0608]] },
+  { w:0.42, c:[[21.0738,79.0348],[21.0668,79.0308],[21.0600,79.0268]] },
+];
+
+/* ── TRAFFIC COLOR FUNCTION ─────────────────────────────────────── */
+function trafficColor(w){
+  if(w >= 0.88) return { line:'#dc2626', border:'rgba(220,38,38,0.25)', label:'Standstill' };
+  if(w >= 0.72) return { line:'#ef4444', border:'rgba(239,68,68,0.25)',  label:'Heavy Traffic' };
+  if(w >= 0.57) return { line:'#f97316', border:'rgba(249,115,22,0.25)', label:'Slow' };
+  if(w >= 0.44) return { line:'#eab308', border:'rgba(234,179,8,0.25)',  label:'Moderate' };
+  if(w >= 0.32) return { line:'#84cc16', border:'rgba(132,204,22,0.25)', label:'Good' };
+  return               { line:'#22c55e', border:'rgba(34,197,94,0.25)',  label:'Free Flow' };
+}
+
+/* ── HAVERSINE DISTANCE ──────────────────────────────────────────── */
+function latLngDist(la1,ln1,la2,ln2){
+  const R=6371000,f1=la1*Math.PI/180,f2=la2*Math.PI/180,
+    df=(la2-la1)*Math.PI/180,dl=(ln2-ln1)*Math.PI/180,
+    a=Math.sin(df/2)**2+Math.cos(f1)*Math.cos(f2)*Math.sin(dl/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+function interpRoad(coords, weight, step=70){
+  const pts=[];
+  for(let i=0;i<coords.length-1;i++){
+    const [la1,ln1]=coords[i],[la2,ln2]=coords[i+1];
+    const d=latLngDist(la1,ln1,la2,ln2),n=Math.max(2,Math.ceil(d/step));
+    for(let j=0;j<=n;j++){const t=j/n;pts.push([la1+(la2-la1)*t,ln1+(ln2-ln1)*t,weight*0.28]);}
+  }
+  return pts;
+}
+
+/* ── MAP STATE ───────────────────────────────────────────────────── */
+let leafMap, tileLayers={};
+let heatLayer=null, routeGroup=null, signalGroup=null, zoneGroup=null;
+let layerVis={heatmap:true,routes:true,signals:true,zones:true};
+let junctions=JSON.parse(JSON.stringify(NAGPUR_JUNCTIONS));
+const JUNCTIONS_ORIG=JSON.parse(JSON.stringify(NAGPUR_JUNCTIONS));
+let simBusy=false, selectedId=null;
+
+/* ── INIT MAP ────────────────────────────────────────────────────── */
+function initMap(){
+  leafMap=L.map('map',{center:NAGPUR_CENTER,zoom:13,zoomControl:false,preferCanvas:true});
+
+  // Standard light tile (Google Maps-like)
+  tileLayers.standard = L.tileLayer(
+    'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    { attribution:'&copy;<a href="https://carto.com/">CARTO</a>|OSM', subdomains:'abcd', maxZoom:19 }
+  ).addTo(leafMap);
+
+  // Satellite tile
+  tileLayers.satellite = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    { attribution:'&copy;Esri', maxZoom:19 }
+  );
+
+  L.control.zoom({position:'bottomright'}).addTo(leafMap);
+
+  routeGroup  = L.layerGroup().addTo(leafMap);
+  signalGroup = L.layerGroup().addTo(leafMap);
+  zoneGroup   = L.layerGroup().addTo(leafMap);
+
+  buildRoutes();
+  buildHeatmap();
+  buildJunctionMarkers();
+  buildRiskZones();
+}
+
+/* ── GOOGLE MAPS-STYLE ROUTE LINES ──────────────────────────────── */
+function buildRoutes(){
+  routeGroup.clearLayers();
+  if(!layerVis.routes) return;
+
+  ROAD_NET.forEach(road => {
+    const cfg = trafficColor(road.w);
+
+    // Road importance → line width
+    const lw = road.w >= 0.85 ? 6
+             : road.w >= 0.65 ? 5
+             : road.w >= 0.48 ? 4
+             : 3.5;
+
+    // White border underneath (Google Maps style)
+    routeGroup.addLayer(L.polyline(road.c, {
+      color: 'rgba(255,255,255,0.85)',
+      weight: lw + 4,
+      opacity: 0.7,
+      lineCap: 'round',
+      lineJoin: 'round'
+    }));
+
+    // Colored traffic line on top
+    const poly = L.polyline(road.c, {
+      color: cfg.line,
+      weight: lw,
+      opacity: 0.92,
+      lineCap: 'round',
+      lineJoin: 'round'
+    });
+
+    poly.bindTooltip(
+      `<div style="font-family:Inter,sans-serif;font-size:12px;padding:2px 0;color:#111">
+         <strong>${cfg.label}</strong><br>
+         <span style="color:${cfg.line}">●</span> ${cfg.label}
+       </div>`,
+      { sticky:true }
+    );
+
+    routeGroup.addLayer(poly);
+  });
+}
+
+/* ── GENTLE DENSITY HEATMAP (subtle overlay) ────────────────────── */
+function buildHeatmap(){
+  if(heatLayer){ leafMap.removeLayer(heatLayer); heatLayer=null; }
+  if(!layerVis.heatmap) return;
+
+  let pts=[];
+  ROAD_NET.forEach(r=>{ pts=[...pts,...interpRoad(r.c,r.w,70)]; });
+
+  // Junction hotspots
+  NAGPUR_JUNCTIONS.forEach(j=>{
+    for(let i=0;i<5;i++){
+      pts.push([j.lat+(Math.random()-.5)*0.0015,j.lng+(Math.random()-.5)*0.0015,j.heatWeight*0.25]);
+    }
+  });
+
+  heatLayer = L.heatLayer(pts, {
+    radius:  22,
+    blur:    14,
+    maxZoom: 18,
+    max:     0.5,
+    gradient: {
+      0.0:  '#00000000',
+      0.30: '#22c55e40',  // very light green
+      0.50: '#eab30850',  // light yellow
+      0.70: '#f9731660',  // light orange
+      1.00: '#dc262660'   // light red
+    }
+  });
+
+  heatLayer.addTo(leafMap);
+}
+
+/* ── JUNCTION MARKERS ────────────────────────────────────────────── */
+function buildJunctionMarkers(){
+  signalGroup.clearLayers();
+  const clr={high:'#ef4444',medium:'#f59e0b',low:'#22c55e'};
+
+  junctions.forEach(j=>{
+    const c=clr[j.trafficDensity];
+    const isUnder=j.officersDeployed<j.officersRequired;
+    const isUnmanned=j.officersDeployed===0;
+    const sz=j.trafficDensity==='high'?38:32;
+    const pulseHtml=j.trafficDensity==='high'
+      ?`<div class="tm-pulse" style="background:${c};width:${sz}px;height:${sz}px;opacity:0.35"></div>`:'';
+
+    const icon=L.divIcon({
+      html:`<div class="tm-marker-wrap" style="width:${sz+8}px;height:${sz+8}px">
+              ${pulseHtml}
+              <div class="tm-marker-circle" style="
+                width:${sz}px;height:${sz}px;
+                background:white;
+                border:3px solid ${c};
+                color:${c};
+                box-shadow:0 2px 8px rgba(0,0,0,0.2),0 0 0 2px rgba(255,255,255,0.8);
+                font-size:11px;font-weight:800;
+              ">${j.riskScore}</div>
+              ${(isUnder||isUnmanned)?`<div class="tm-marker-warn" style="background:${isUnmanned?'#ef4444':'#f59e0b'};border:2px solid white">${isUnmanned?'!':'!'}</div>`:''}
+            </div>`,
+      className:'',iconSize:[sz+8,sz+8],iconAnchor:[(sz+8)/2,(sz+8)/2]
+    });
+
+    const mk=L.marker([j.lat,j.lng],{icon});
+    mk.bindPopup(buildPopup(j),{maxWidth:250,className:'tm-leaflet-popup'});
+    mk.on('click',()=>selectJunction(j.id));
+    signalGroup.addLayer(mk);
+
+    // Faulty signal icon
+    if(j.signalStatus!=='active'){
+      const se=j.signalStatus==='faulty'?'⚠️':'🔧';
+      const si=L.divIcon({html:`<div style="font-size:13px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))">${se}</div>`,className:'',iconSize:[16,16],iconAnchor:[8,22]});
+      signalGroup.addLayer(L.marker([j.lat+0.0012,j.lng+0.0012],{icon:si}));
+    }
+  });
+
+  if(layerVis.signals) signalGroup.addTo(leafMap);
+}
+
+/* ── RISK ZONE CIRCLES ───────────────────────────────────────────── */
+function buildRiskZones(){
+  zoneGroup.clearLayers();
+  junctions.filter(j=>j.riskScore>=70).forEach(j=>{
+    zoneGroup.addLayer(L.circle([j.lat,j.lng],{
+      radius:260+j.riskScore*2,
+      color:'#ef4444',fillColor:'#ef4444',
+      fillOpacity:0.06,weight:1.5,opacity:0.35,dashArray:'6 8'
+    }));
+  });
+  if(layerVis.zones) zoneGroup.addTo(leafMap);
+}
+
+/* ── POPUP (light theme) ─────────────────────────────────────────── */
+function buildPopup(j){
+  const c={high:'#ef4444',medium:'#f59e0b',low:'#22c55e'}[j.trafficDensity];
+  const isUnder=j.officersDeployed<j.officersRequired;
+  const sc={active:'#22c55e',faulty:'#ef4444',manual:'#f59e0b'}[j.signalStatus];
+  const label={high:'Heavy Traffic',medium:'Moderate Traffic',low:'Free Flow'}[j.trafficDensity];
+  return `<div class="tm-popup">
+    <div class="tm-popup-head">
+      <div>
+        <div class="tm-popup-name">${j.name}</div>
+        <div class="tm-popup-area">${j.area}</div>
+      </div>
+      <div class="tm-popup-score" style="background:${c}15;color:${c};border-color:${c}50">${j.riskScore}</div>
+    </div>
+    <div style="background:${c}15;border-radius:6px;padding:5px 9px;font-size:11px;font-weight:600;color:${c};margin-bottom:9px">
+      ${j.trafficDensity==='high'?'🔴':'j.trafficDensity'==='medium'?'🟡':'🟢'} ${label}
+    </div>
+    <div class="tm-popup-grid">
+      <div class="tm-popup-cell"><span>Vehicles</span><strong>${j.vehicles.toLocaleString()}</strong></div>
+      <div class="tm-popup-cell"><span>Avg Speed</span><strong>${j.avgSpeed} km/h</strong></div>
+      <div class="tm-popup-cell"><span>Incidents</span><strong>${j.incidents}</strong></div>
+      <div class="tm-popup-cell"><span>Wait Time</span><strong>${j.avgWaitTime}s</strong></div>
+      <div class="tm-popup-cell"><span>Officers</span><strong style="color:${isUnder?'#f59e0b':'#22c55e'}">${j.officersDeployed}/${j.officersRequired}</strong></div>
+      <div class="tm-popup-cell"><span>CCTV</span><strong>${j.cameras} cameras</strong></div>
+    </div>
+    <div class="tm-popup-signal" style="color:${sc};background:${sc}18;border-color:${sc}40">
+      🚦 Signal: <strong>${j.signalStatus.toUpperCase()}</strong>${j.signalStatus!=='active'?' — Action Needed':''}
+    </div>
+    ${isUnder?`<div class="tm-popup-alert">⚠ Needs ${j.officersRequired-j.officersDeployed} more officer(s)</div>`:''}
+  </div>`;
+}
+
+/* ── MAP STYLE SWITCH ────────────────────────────────────────────── */
+function setMapStyle(style, el){
+  document.querySelectorAll('.vbtn').forEach(b=>b.classList.remove('act'));
+  el.classList.add('act');
+  Object.values(tileLayers).forEach(t=>leafMap.removeLayer(t));
+  tileLayers[style].addTo(leafMap);
+  if(style==='satellite'){
+    // Re-add route group on top of satellite
+    routeGroup.addTo(leafMap);
+    signalGroup.addTo(leafMap);
+  }
+}
+
+/* ── LAYER TOGGLE ────────────────────────────────────────────────── */
+function toggleLayer(name){
+  const sw=document.getElementById(`sw-${name}`);
+  const on=!sw.classList.contains('on');
+  sw.classList.toggle('on',on);
+  layerVis[name]=on;
+  if(name==='routes'){
+    buildRoutes();
+  } else if(name==='heatmap'){
+    buildHeatmap();
+  } else if(name==='signals'){
+    on?signalGroup.addTo(leafMap):leafMap.removeLayer(signalGroup);
+  } else if(name==='zones'){
+    on?zoneGroup.addTo(leafMap):leafMap.removeLayer(zoneGroup);
+  }
+}
+
+/* ── LEADERBOARD ─────────────────────────────────────────────────── */
+function buildLeaderboard(){
+  const sorted=[...junctions].sort((a,b)=>b.riskScore-a.riskScore);
+  document.getElementById('leaderboard').innerHTML=sorted.map((j,i)=>{
+    const isUnder=j.officersDeployed<j.officersRequired;
+    const isUnmanned=j.officersDeployed===0;
+    const cls=j.trafficDensity==='high'?'hi':j.trafficDensity==='medium'?'med':'lo';
+    const sig={active:'🚦',faulty:'⚠️',manual:'🔧'}[j.signalStatus];
+    const tags=[
+      isUnder?`<span class="tag us">⚠ UNDERSTAFFED</span>`:'',
+      isUnmanned?`<span class="tag un">🔴 UNMANNED</span>`:''
+    ].join(' ');
+    return `<div class="ri ${selectedId===j.id?'sel':''}" data-id="${j.id}" onclick="flyAndSelect('${j.id}')">
+      <div class="ri-rank ${i<3?'top':''}">${i+1}</div>
+      <div class="ri-badge ${cls}">${j.riskScore}</div>
+      <div class="ri-info">
+        <div class="ri-name">${j.name}</div>
+        <div class="ri-meta">${j.incidents} incidents · ${j.officersDeployed}/${j.officersRequired} officers ${tags}</div>
+      </div>
+      <div class="ri-sig">${sig}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ── DEPLOYMENT TAB ──────────────────────────────────────────────── */
+function buildDeployment(){
+  const cur=junctions.reduce((s,j)=>s+j.officersDeployed,0);
+  const opt=junctions.reduce((s,j)=>s+j.officersRequired,0);
+  document.getElementById('dp-cur').textContent=cur;
+  document.getElementById('dp-opt').textContent=opt;
+  const needs=junctions.filter(j=>j.officersDeployed<j.officersRequired).sort((a,b)=>b.riskScore-a.riskScore);
+  const clr=(j)=>({high:'var(--hi)',medium:'var(--med)',low:'var(--lo)'})[j.trafficDensity];
+  document.getElementById('dp-detail').innerHTML=needs.map(j=>`
+    <div class="dp-row">
+      <div class="dp-row-name">${j.name}</div>
+      <div class="dp-row-right">
+        <span class="dp-score" style="color:${clr(j)}">${j.riskScore}</span>
+        <span class="need-tag">+${j.officersRequired-j.officersDeployed} needed</span>
+      </div>
+    </div>`).join('');
+}
+
+/* ── INCIDENT FEED ───────────────────────────────────────────────── */
+function buildIncidentFeed(){
+  document.getElementById('incfeed').innerHTML=NAGPUR_INCIDENTS.map(inc=>{
+    const cls=inc.severity==='high'?'hi':inc.severity==='medium'?'med':'lo';
+    return `<div class="inc-item">
+      <div class="inc-dot ${cls}"></div>
+      <div class="inc-info">
+        <div class="inc-type">${inc.type}</div>
+        <div class="inc-loc">📍 ${inc.location}</div>
+        <div class="inc-desc">${inc.description}</div>
+      </div>
+      <div class="inc-time">${inc.time}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ── FOOTER / STATS UPDATE ───────────────────────────────────────── */
+function updateStats(){
+  const totalV=junctions.reduce((s,j)=>s+j.vehicles,0);
+  const avgSpd=Math.round(junctions.reduce((s,j)=>s+j.avgSpeed,0)/junctions.length);
+  const hi=junctions.filter(j=>j.riskScore>=70).length;
+  const med=junctions.filter(j=>j.riskScore>=40&&j.riskScore<70).length;
+  const lo=junctions.filter(j=>j.riskScore<40).length;
+  document.getElementById('s-vehicles').textContent=totalV>=1000?(totalV/1000).toFixed(1)+'K':totalV;
+  document.getElementById('s-speed').textContent=avgSpd;
+  document.getElementById('f-veh').textContent=totalV.toLocaleString();
+  document.getElementById('f-spd').textContent=avgSpd+' km/h';
+  document.getElementById('f-hi').textContent=hi;
+  document.getElementById('f-med').textContent=med;
+  document.getElementById('f-lo').textContent=lo;
+  document.getElementById('t-hi').textContent=hi;
+  document.getElementById('t-med').textContent=med;
+  document.getElementById('t-lo').textContent=lo;
+  document.getElementById('mi-veh').textContent=totalV.toLocaleString();
+  document.getElementById('mi-spd').textContent=avgSpd+' km/h';
+}
+
+/* ── FLY / SELECT ────────────────────────────────────────────────── */
+function flyAndSelect(id){
+  selectedId=id;
+  const j=junctions.find(x=>x.id===id);
+  if(j) leafMap.flyTo([j.lat,j.lng],16,{duration:1.2,easeLinearity:.25});
+  document.querySelectorAll('.ri').forEach(el=>el.classList.toggle('sel',el.dataset.id===id));
+}
+function selectJunction(id){
+  selectedId=id;
+  document.querySelectorAll('.ri').forEach(el=>el.classList.toggle('sel',el.dataset.id===id));
+  const el=document.querySelector(`.ri[data-id="${id}"]`);
+  if(el) el.scrollIntoView({behavior:'smooth',block:'nearest'});
+  switchRTab('ranking');
+}
+
+/* ── SEARCH ──────────────────────────────────────────────────────── */
+function initSearch(){
+  const inp=document.getElementById('srch'),sugg=document.getElementById('sugg');
+  inp.addEventListener('input',()=>{
+    const q=inp.value.toLowerCase().trim();
+    if(q.length<1){sugg.classList.remove('open');return;}
+    const hits=NAGPUR_LANDMARKS.filter(l=>l.name.toLowerCase().includes(q)).slice(0,6);
+    if(!hits.length){sugg.classList.remove('open');return;}
+    sugg.innerHTML=hits.map(l=>`<div class="sugg-row" onclick="searchGo(${l.lat},${l.lng},'${l.name.replace(/'/g,"\\'")}')">📍 ${l.name}</div>`).join('');
+    sugg.classList.add('open');
+  });
+  document.addEventListener('click',e=>{if(!e.target.closest('.srch'))sugg.classList.remove('open');});
+}
+function searchGo(lat,lng,name){
+  document.getElementById('srch').value=name;
+  document.getElementById('sugg').classList.remove('open');
+  leafMap.flyTo([lat,lng],16,{duration:1.2});
+  showToast('📍',`Navigating to ${name}`);
+}
+
+/* ── SIMULATE INCIDENT ───────────────────────────────────────────── */
+function simulateIncident(){
+  if(simBusy) return;
+  simBusy=true;
+  const btn=document.getElementById('bsim');
+  btn.textContent='⏳ Simulating…';btn.classList.add('busy');
+
+  setTimeout(()=>{
+    junctions=junctions.map(j=>{
+      if(j.id==='jn_001') return{...j,riskScore:98,vehicles:j.vehicles+460,avgSpeed:2,heatWeight:1.0};
+      if(j.id==='jn_012') return{...j,riskScore:94,vehicles:j.vehicles+200,heatWeight:0.97};
+      if(j.id==='jn_016') return{...j,riskScore:91,vehicles:j.vehicles+180,heatWeight:0.95};
+      return j;
+    });
+    buildJunctionMarkers(); buildRiskZones(); buildLeaderboard(); buildDeployment(); updateStats();
+    document.getElementById('mbanner').classList.add('show');
+    leafMap.flyTo([21.1458,79.0882],15,{duration:1.5});
+    setTimeout(()=>{
+      document.getElementById('m-list').innerHTML=`
+        <div class="rrow"><span class="rrow-from">Koradi Rd (Clear)</span><span class="rrow-arrow">→</span><span class="rrow-to">Sitabuldi Chowk</span><span class="rrow-cnt">+1 officer</span></div>
+        <div class="rrow"><span class="rrow-from">Hingna T-Point (Clear)</span><span class="rrow-arrow">→</span><span class="rrow-to">Nagpur Railway Stn</span><span class="rrow-cnt">+1 officer</span></div>
+        <div class="rrow"><span class="rrow-from">Airport Rd (Clear)</span><span class="rrow-arrow">→</span><span class="rrow-to">Itwari Rail Crossing</span><span class="rrow-cnt">+1 officer</span></div>`;
+      document.getElementById('modal').classList.add('show');
+    },1600);
+    btn.textContent='✅ Incident Active';
+
+    setTimeout(()=>{
+      junctions=JSON.parse(JSON.stringify(JUNCTIONS_ORIG));
+      buildJunctionMarkers();buildRiskZones();buildLeaderboard();buildDeployment();updateStats();
+      document.getElementById('mbanner').classList.remove('show');
+      btn.textContent='🚨 Simulate Major Incident';
+      btn.classList.remove('busy');simBusy=false;
+      showToast('✅','Simulation ended. Data reset.');
+    },14000);
+  },1400);
+}
+function confirmRedeploy(){closeModal();switchRTab('incidents');showToast('✅','3 officers redeployed successfully.');}
+function closeModal(){document.getElementById('modal').classList.remove('show');}
+function optimizeClick(){switchRTab('deployment');showToast('⚡','Optimal plan: reassign 8 officers from clear zones.');}
+
+/* ── TABS ────────────────────────────────────────────────────────── */
+function switchRTab(name){
+  ['ranking','deployment','incidents'].forEach(n=>{
+    document.getElementById(`rt-${n}`).classList.toggle('act',n===name);
+    document.getElementById(`rp-${n}`).classList.toggle('act',n===name);
+  });
+}
+function htab(el,tab){
+  document.querySelectorAll('.htab').forEach(t=>t.classList.remove('act'));
+  el.classList.add('act');
+  if(tab==='deploy') switchRTab('deployment');
+  if(tab==='alert')  switchRTab('incidents');
+}
+
+/* ── FULLSCREEN ──────────────────────────────────────────────────── */
+function toggleFS(){
+  if(!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
+  else document.exitFullscreen();
+}
+
+/* ── TOAST ───────────────────────────────────────────────────────── */
+function showToast(ico,msg){
+  const el=document.getElementById('toastEl');
+  document.getElementById('t-ico').textContent=ico;
+  document.getElementById('t-msg').textContent=msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t=setTimeout(()=>el.classList.remove('show'),3800);
+}
+
+/* ── CLOCK ───────────────────────────────────────────────────────── */
+function tick(){
+  const t=new Date().toLocaleTimeString('en-IN',{hour12:false});
+  document.getElementById('clk').textContent=t;
+  const upd=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false});
+  document.getElementById('f-upd').textContent=upd;
+  document.getElementById('mi-upd').textContent=upd;
+}
+
+/* ── LIVE FLUCTUATION ────────────────────────────────────────────── */
+function liveFluctuate(){
+  if(simBusy) return;
+  junctions=junctions.map(j=>({
+    ...j,
+    vehicles:Math.max(400,j.vehicles+Math.floor((Math.random()-.47)*90)),
+    riskScore:Math.max(20,Math.min(99,j.riskScore+Math.floor((Math.random()-.5)*3))),
+    heatWeight:Math.max(.1,Math.min(1.0,j.heatWeight+(Math.random()-.5)*.04))
+  }));
+  buildLeaderboard();buildDeployment();updateStats();
+}
+
+/* ── BOOT ────────────────────────────────────────────────────────── */
+window.addEventListener('DOMContentLoaded',()=>{
+  initMap();
+  initSearch();
+  buildLeaderboard();
+  buildDeployment();
+  buildIncidentFeed();
+  updateStats();
+  tick(); setInterval(tick,1000);
+  setInterval(liveFluctuate,30000);
+  setTimeout(()=>showToast('🗺','Nagpur traffic map loaded. 45 road corridors monitored.'),1000);
+});
+</script>
+</body>
+</html>

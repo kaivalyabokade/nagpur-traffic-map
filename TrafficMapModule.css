@@ -1,0 +1,158 @@
+/**
+ * TrafficMapModule.css  — Scoped styles  (prefix: tm-)
+ * No global pollution. Safe to import alongside any framework.
+ */
+
+/* ── Leaflet Popup Override ───────────────────────────────────────── */
+.tm-leaflet-popup .leaflet-popup-content-wrapper {
+  background: rgba(13, 20, 33, 0.98) !important;
+  border: 1px solid rgba(255,255,255,0.09) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.6) !important;
+  backdrop-filter: blur(14px) !important;
+}
+.tm-leaflet-popup .leaflet-popup-tip {
+  background: rgba(13,20,33,0.98) !important;
+}
+.tm-leaflet-popup .leaflet-popup-content { margin: 0 !important; }
+
+/* ── Popup Card ──────────────────────────────────────────────────── */
+.tm-popup {
+  font-family: 'Inter', -apple-system, sans-serif;
+  padding: 14px;
+  min-width: 210px;
+  max-width: 240px;
+  color: #e2e8f0;
+}
+
+.tm-popup-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 11px;
+}
+
+.tm-popup-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e2e8f0;
+  line-height: 1.25;
+}
+
+.tm-popup-area {
+  font-size: 10px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.tm-popup-score {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+  letter-spacing: -0.02em;
+  border: 1px solid currentColor;
+  opacity: 0.9;
+}
+
+.tm-popup-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-bottom: 9px;
+}
+
+.tm-popup-cell {
+  background: rgba(255,255,255,0.04);
+  border-radius: 6px;
+  padding: 7px 9px;
+}
+
+.tm-popup-cell span {
+  display: block;
+  font-size: 9px;
+  color: #64748b;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.tm-popup-cell strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.tm-popup-signal {
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 10px;
+  font-weight: 500;
+  margin-bottom: 6px;
+  border: 1px solid currentColor;
+  opacity: 0.85;
+}
+
+.tm-popup-alert {
+  background: rgba(255,159,10,0.1);
+  border: 1px solid rgba(255,159,10,0.3);
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 10px;
+  color: #ff9f0a;
+  font-weight: 500;
+}
+
+/* ── Marker Styles ───────────────────────────────────────────────── */
+.tm-marker-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tm-marker-circle {
+  position: absolute;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255,255,255,0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.04em;
+  z-index: 2;
+}
+
+.tm-marker-warn {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  font-weight: 700;
+  color: white;
+  border: 1.5px solid rgba(0,0,0,0.5);
+  z-index: 3;
+}
+
+/* Pulse animation for high-risk markers */
+.tm-pulse {
+  position: absolute;
+  border-radius: 50%;
+  animation: tm-pulse-anim 2.2s ease-out infinite;
+  z-index: 1;
+}
+
+@keyframes tm-pulse-anim {
+  0%   { transform: scale(1);   opacity: 0.55; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
